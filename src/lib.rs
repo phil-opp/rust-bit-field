@@ -224,7 +224,7 @@ pub trait BitArray<T: BitField> {
 
 /// An internal macro used for implementing BitField on the standard integral types.
 macro_rules! bitfield_numeric_impl {
-    ($($t:ty)*) => ($(
+    ($(($t:ty, $u:ty))*) => ($(
         impl BitField for $t {
             const BIT_LENGTH: usize = ::core::mem::size_of::<Self>() as usize * 8;
 
@@ -248,11 +248,11 @@ macro_rules! bitfield_numeric_impl {
                 if range.start == range.end {
                     0
                 } else {
-                    // shift away high bits
-                    let bits = *self << (Self::BIT_LENGTH - range.end) >> (Self::BIT_LENGTH - range.end);
+                    // Use unsigned shifts so signed types do not sign-extend.
+                    let bits = (*self as $u) << (Self::BIT_LENGTH - range.end) >> (Self::BIT_LENGTH - range.end);
 
                     // shift away low bits
-                    bits >> range.start
+                    (bits >> range.start) as Self
                 }
             }
 
@@ -278,17 +278,21 @@ macro_rules! bitfield_numeric_impl {
                 assert!(range.start < Self::BIT_LENGTH);
                 assert!(range.end <= Self::BIT_LENGTH);
                 assert!(range.start <= range.end);
-                assert!(range.start == range.end && value == 0 ||
-                        value << (Self::BIT_LENGTH - (range.end - range.start)) >>
-                            (Self::BIT_LENGTH - (range.end - range.start)) == value,
-                        "value does not fit into bit range");
-                if range.start != range.end {
-                    let bitmask: Self = !(!0 << (Self::BIT_LENGTH - range.end) >>
+                if range.start == range.end {
+                    assert!(value == 0, "value does not fit into bit range");
+                } else {
+                    let uval = value as $u;
+                    let shift = Self::BIT_LENGTH - (range.end - range.start);
+                    assert!(
+                        uval << shift >> shift == uval,
+                        "value does not fit into bit range"
+                    );
+                    let bitmask: $u = !(!0 as $u << (Self::BIT_LENGTH - range.end) >>
                                         (Self::BIT_LENGTH - range.end) >>
                                         range.start << range.start);
 
                     // set bits
-                    *self = (*self & bitmask) | (value << range.start);
+                    *self = (((*self as $u) & bitmask) | (uval << range.start)) as Self;
                 }
                 self
             }
@@ -296,7 +300,10 @@ macro_rules! bitfield_numeric_impl {
     )*)
 }
 
-bitfield_numeric_impl! { u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize }
+bitfield_numeric_impl! {
+    (u8, u8) (u16, u16) (u32, u32) (u64, u64) (u128, u128) (usize, usize)
+    (i8, u8) (i16, u16) (i32, u32) (i64, u64) (i128, u128) (isize, usize)
+}
 
 impl<T: BitField> BitArray<T> for [T] {
     #[inline]
