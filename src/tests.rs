@@ -457,3 +457,34 @@ fn test_get_bits_array() {
     test_array = [0x3f, 0x80, 0xaa];
     assert_eq!(test_array.get_bits(6..14), 0x00);
 }
+
+#[test]
+fn test_signed_get_and_set_bits() {
+    let mut v8: i8 = 0x70;
+    v8.set_bits(0..4, 0x5);
+    assert_eq!(v8, 0x75);
+    assert_eq!(v8.get_bits(0..4), 0x5);
+    assert_eq!(v8.get_bits(4..8), 0x7);
+
+    // High bit of the extracted slice must not sign-extend into upper bits.
+    let neg: i8 = -1;
+    assert_eq!(neg.get_bits(0..4), 0b1111);
+    assert_eq!(neg.get_bits(4..8), 0b1111);
+
+    // Setting a value whose top bit is the MSB of the target range must succeed.
+    let mut x: i8 = 0x70;
+    x.set_bits(0..4, 0b1000);
+    assert_eq!(x, 0x78);
+
+    let mut v32: i32 = 0x1234_5678;
+    v32.set_bits(8..16, 0xab);
+    assert_eq!(v32, 0x1234_ab78);
+    assert_eq!(v32.get_bits(8..16), 0xab);
+}
+
+#[test]
+#[should_panic(expected = "value does not fit into bit range")]
+fn test_empty_range_nonzero_panics_with_message() {
+    let mut v: u32 = 0;
+    v.set_bits(2..2, 1);
+}
